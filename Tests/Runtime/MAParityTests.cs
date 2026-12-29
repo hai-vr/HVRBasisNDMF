@@ -46,7 +46,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
             public bool Inverted;
             public List<GameObject> Objects;
             public ModularAvatarMenuItem Menu;
-            public object Value; // bool, float, Material, or the triangles to hide (null: none)
+            public object Value; // bool, float, Material, the triangles to hide (null: none), or a move
         }
 
         private sealed class ExpectedProperty
@@ -61,9 +61,9 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
 
         private sealed class Coverage
         {
-            public int Rules, MenuAndObject, Inverted, Chained, Triangles, Materials, Shapes, Toggles, Renamed, Changes;
+            public int Rules, MenuAndObject, Inverted, Chained, Triangles, Materials, Shapes, Toggles, Renamed, Changes, Moves, Fixed;
             public override string ToString() => $"rules {Rules}, menu and object {MenuAndObject}, inverted {Inverted}, chained {Chained}, " +
-                                                 $"triangle sets {Triangles}, materials {Materials}, blend shapes {Shapes}, toggles {Toggles}, renamed parameters {Renamed}, state changes {Changes}";
+                                                 $"triangle sets {Triangles}, materials {Materials}, blend shapes {Shapes}, toggles {Toggles}, renamed parameters {Renamed}, moves {Moves}, fixed to the world {Fixed}, state changes {Changes}";
         }
 
         [Test]
@@ -89,6 +89,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
             Assert.Greater(coverage.Chained, 0, coverage.ToString());
             Assert.Greater(coverage.Triangles, 0, coverage.ToString());
             Assert.Greater(coverage.Materials, 0, coverage.ToString());
+            Assert.Greater(coverage.Moves, 0, coverage.ToString());
             Assert.Greater(coverage.Changes, 50, coverage.ToString());
         }
 
@@ -97,10 +98,12 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
         {
             var random = new Random(seed);
             var (objects, renderers, description) = BuildRandomAvatar(random, seed);
+            description += AddRandomMoves(new Random(seed + 100000), seed, objects);
             var properties = AnalyzeWithModularAvatar(coverage);
             var authored = objects.ToDictionary(o => o, o => o.activeSelf);
             var originalTriangles = renderers.ToDictionary(r => r, r => PositionTriangles(r.sharedMesh, _ => true));
 
+            var authoredPlaces = properties.Where(p => p.Kind == "move").Select(p => (Transform)p.Target).Distinct().ToDictionary(t => t, t => new Place(t));
             if (random.Next(2) == 0) _avatar.SetActive(true);
             var type = TypeOf("HVR.Basis.NDMF.ModularAvatar", "HVR.Basis.NDMF.ModularAvatar.MAReactiveConverter");
             var converter = System.Activator.CreateInstance(type, AnyMember, null, new object[] { _avatar, null }, null);
@@ -138,7 +141,9 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
                 menu[item] = ((string)Get(entry.Value, "Name"), (float)((IDictionary)Get(entry.Value, "Values"))[item]);
             }
 
+            var moves = new MoveExpectations(_avatar, properties, authoredPlaces);
             Frame();
+            Settle(moves);
             var history = $"seed {seed}\n{description}\nstart";
             var problem = "";
             var previous = Check();
@@ -153,7 +158,9 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
                     history += $"\n{name} = {value}";
                     AcquisitionSubmit(name, value);
                 }
+                moves.BeforeStep(random);
                 Frame();
+                Settle(moves);
                 var current = Check();
                 if (current == null) return Failure();
                 if (current != previous) coverage.Changes++;
@@ -225,6 +232,11 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
                             var actual = ((Renderer)property.Target).sharedMaterials[property.Slot];
                             if (!Same(material.name, actual.name.Replace(" (Instance)", ""), $"material {property.Slot} of {property.Target.name}")) return null;
                             result += " " + material.name;
+                            break;
+                        case "move":
+                            var difference = moves.Check(property, last?.Value);
+                            if (!Same("", difference, $"{property.Shape} of {property.Target.name}")) return null;
+                            result += last?.Value;
                             break;
                         case "triangles":
                             if (last?.Value != null) hidden[(SkinnedMeshRenderer)property.Target].UnionWith((HashSet<string>)last.Value);
@@ -329,6 +341,14 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
                                 expected.Value = removed;
                                 coverage.Triangles++;
                             }
+                            break;
+                        case "ReactiveMoveAction":
+                            property.Kind = "move";
+                            property.Target = (Transform)Get(action, "ToMove");
+                            property.Shape = Get(action, "Channel").ToString();
+                            expected.Value = new ExpectedMove { WhereTo = (Transform)Get(action, "WhereTo"), Fix = (bool)Get(action, "FixToWorld") };
+                            coverage.Moves++;
+                            if (((ExpectedMove)expected.Value).Fix) coverage.Fixed++;
                             break;
                         default:
                             throw new InvalidOperationException(action.GetType().Name);

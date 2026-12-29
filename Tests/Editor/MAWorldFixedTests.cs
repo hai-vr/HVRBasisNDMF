@@ -242,6 +242,45 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
                 .Any(c => c.activations != null && c.activations.Any(a => a.component == sign.transform.parent)), "toggled with the outfit");
         }
 
+        /// The object is moved by Bone Proxy after the conversion: its rest must follow. The Reactive Move and World Fixed Object share the world root.
+        [Test]
+        public void ThroughNDMF_ReactiveMove_OnAnObjectThatIsMovedDuringTheBuild()
+        {
+            var avatar = new GameObject("NDMF Avatar");
+            _f.ToDestroy.Add(avatar);
+            avatar.AddComponent<BasisAvatar>();
+            avatar.AddComponent<Animator>(); // Bone Proxy ignores its target without one
+            var hand = MAFixture.Child(avatar, "Hand");
+            hand.transform.localPosition = Vector3.right;
+            var sword = MAFixture.Child(avatar, "Sword");
+            sword.transform.localPosition = Vector3.up;
+            sword.AddComponent<BoxCollider>();
+            var proxy = sword.AddComponent<ModularAvatarBoneProxy>();
+            proxy.target = hand.transform;
+            proxy.attachmentMode = BoneProxyAttachmentMode.AsChildKeepWorldPose;
+            var sign = MAFixture.Child(avatar, "Sign");
+            sign.AddComponent<BoxCollider>();
+            sign.AddComponent<ModularAvatarWorldFixedObject>();
+            var menu = MAFixture.Child(avatar, "Menu");
+            MAFixture.Toggle(menu);
+            var move = menu.AddComponent<ModularAvatarReactiveMove>();
+            move.ToMove = MAFixture.Ref(sword);
+            move.FixToWorld = true;
+
+            AvatarProcessor.ProcessAvatar(avatar, BasisFrameworkPlatform.Instance);
+
+            Assert.AreSame(hand.transform, sword.transform.parent);
+            var constraint = sword.GetComponent<BasisPositionConstraint>();
+            var latch = constraint.GetSource(0).sourceTransform;
+            Assert.AreSame(WorldRoot(avatar), latch.parent);
+            var rest = latch.GetComponent<BasisPositionConstraint>().GetSource(0).sourceTransform;
+            Assert.AreSame(hand.transform, rest.parent);
+            Assert.Less(Vector3.Distance(sword.transform.position, rest.position), 1e-4f);
+            Assert.Less(Vector3.Distance(sword.transform.localPosition, constraint.translationAtRest), 1e-4f);
+            Assert.AreEqual(1, avatar.GetComponentsInChildren<BasisParentConstraint>(true).Length, "one world root");
+            Assert.AreSame(WorldRoot(avatar), sign.transform.parent);
+        }
+
         [Test]
         public void ThroughNDMF_EditorOnlyObject_StaysWhereItIs()
         {

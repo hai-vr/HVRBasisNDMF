@@ -39,6 +39,11 @@ namespace HVR.Basis.NDMF.ModularAvatar
             public readonly List<MARegionCheck> List = new();
         }
 
+        private sealed class Moves
+        {
+            public readonly List<MAMoveConstraints> List = new();
+        }
+
         /// Never runs: WaitFor takes a pass, and only uses its name. (AfterPass takes a name, but in NDMF it orders the passes the other way around.)
         private sealed class ScaleAdjusterName : Pass<ScaleAdjusterName>
         {
@@ -65,7 +70,8 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 .Run(WorldFixedPassName, ConvertWorldFixed)
                 .BeforePass(ReplaceObjectPass));
 
-            InPhase(BuildPhase.PlatformFinish).Run("Check the mesh regions made from Modular Avatar components", CheckRegions);
+            InPhase(BuildPhase.PlatformFinish).Run("Check the mesh regions made from Modular Avatar components", CheckRegions)
+                .Then.Run("Place the rest of the Modular Avatar moves", PlaceRests);
         }
 
         private static void Convert(BuildContext context)
@@ -74,6 +80,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
             converter.Convert();
             foreach (var message in converter.Report.Messages) Report(message);
             context.GetState<RegionChecks>().List.AddRange(converter.RegionChecks);
+            context.GetState<Moves>().List.AddRange(converter.Moves.Values);
         }
 
         private static void ConvertWorldFixed(BuildContext context)
@@ -81,6 +88,11 @@ namespace HVR.Basis.NDMF.ModularAvatar
             var converter = new MAWorldFixedConverter(context.AvatarRootObject);
             converter.Convert();
             foreach (var message in converter.Report.Messages) Report(message);
+        }
+
+        private static void PlaceRests(BuildContext context)
+        {
+            foreach (var move in context.GetState<Moves>().List) move.PlaceRest();
         }
 
         private static void CheckRegions(BuildContext context)

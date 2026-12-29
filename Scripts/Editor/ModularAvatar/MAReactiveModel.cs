@@ -24,6 +24,8 @@ namespace HVR.Basis.NDMF.ModularAvatar
         MeshCut,
         /// The material slot Index of the Renderer Target.
         MaterialSlot,
+        /// One channel (Index: a MoveChannel) of the Transform Target: Reactive Move.
+        Move,
     }
 
     internal sealed class PropKey : IEquatable<PropKey>
@@ -64,9 +66,12 @@ namespace HVR.Basis.NDMF.ModularAvatar
         /// the same blend shape: in Modular Avatar, it cancels an earlier delete of that shape).
         public IMeshSelector? Hide;
 
+        public MoveAct? Move;            // Move
+
         public static Act SetActive(bool active) => new() { Active = active };
         public static Act SetValue(float value) => new() { Value = value };
         public static Act SetMaterial(Material? material) => new() { Material = material };
+        public static Act MoveTo(MoveAct move) => new() { Move = move };
         public static Act HideSection(IMeshSelector? selector) => new() { Hide = selector };
     }
 

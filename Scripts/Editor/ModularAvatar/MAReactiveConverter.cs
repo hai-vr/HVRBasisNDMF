@@ -65,6 +65,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
         internal readonly Dictionary<ReactiveComponent, HVRVixxyControl> ControlOf = new();
         internal readonly Dictionary<SkinnedMeshRenderer, List<RegionDef>> RegionsOf = new();
         internal readonly HashSet<GameObject> DynamicObjects = new();
+        internal readonly Dictionary<PropKey, MAMoveConstraints> Moves = new();
         internal Dictionary<string, MenuParam> Parameters = new();
         internal int MenuEntries;
         /// The meshes that got regions, with their data: later build steps must not change these meshes (see MARegionCheck).
@@ -111,22 +112,17 @@ namespace HVR.Basis.NDMF.ModularAvatar
         private void ConvertInactive()
         {
             var components = _root.GetComponentsInChildren<ReactiveComponent>(true);
-            var handled = components.Where(c => c is not ModularAvatarReactiveMove).ToArray();
-            foreach (var move in components.OfType<ModularAvatarReactiveMove>())
-            {
-                Report.Warn("reactive-move", $"Reactive Move is not supported on Basis: \"{move.gameObject.name}\" only gets its initial state.", move);
-            }
 
             var scopes = new MAParameterScopes(_root);
             Parameters = MAMenuConverter.AssignParameters(_root, scopes, out _paramOfItem);
             var hasMenuItems = _root.GetComponentInChildren<ModularAvatarMenuItem>(true) != null;
-            if (handled.Length == 0 && !hasMenuItems) return;
+            if (components.Length == 0 && !hasMenuItems) return;
 
             LocateBlendshapeSyncs();
             var allRenderers = _root.GetComponentsInChildren<Renderer>(true);
-            for (var order = 0; order < handled.Length; order++)
+            for (var order = 0; order < components.Length; order++)
             {
-                var component = handled[order];
+                var component = components[order];
                 switch (component)
                 {
                     case ModularAvatarShapeChanger changer: LocateShapeChanger(changer, order); break;
@@ -134,6 +130,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     case ModularAvatarMaterialSetter setter: LocateMaterialSetter(setter, order); break;
                     case ModularAvatarMaterialSwap swap: LocateMaterialSwap(swap, order, allRenderers); break;
                     case ModularAvatarMeshCutter cutter: LocateMeshCutter(cutter, order); break;
+                    case ModularAvatarReactiveMove move: LocateReactiveMove(move, order); break;
                 }
             }
 
@@ -145,10 +142,11 @@ namespace HVR.Basis.NDMF.ModularAvatar
             MenuEntries = MAMenuConverter.EmitMenu(_root, Parameters, scopes, Report);
 
             BuildMeshes();
+            BuildMoves();
             EmitControls();
             ApplyStatic();
 
-            foreach (var component in handled) Object.DestroyImmediate(component);
+            foreach (var component in components) Object.DestroyImmediate(component);
 
             if (GeneratedControls.Count > 0 || MenuEntries > 0)
             {
@@ -290,6 +288,25 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 if (target == null) continue;
                 AddRule(new PropKey(PropKind.ObjectActive, target), Act.SetActive(obj.Active), toggle, order);
             }
+        }
+
+        private void LocateReactiveMove(ModularAvatarReactiveMove move, int order)
+        {
+            var target = move.ToMove?.Get(move);
+            if (target == null) return;
+            if (target == _root)
+            {
+                Report.Warn("reactive-move-root", $"The Reactive Move on \"{move.gameObject.name}\" moves the root of the avatar, which is not possible on Basis.", move);
+                return;
+            }
+
+            var whereTo = move.WhereTo?.Get(move);
+            // As in Modular Avatar: an object that goes to itself stays where it is in the world.
+            var fix = move.FixToWorld || target == whereTo;
+            var act = Act.MoveTo(new MoveAct { WhereTo = fix || whereTo == null ? null : whereTo.transform, FixToWorld = fix, TransitionTime = move.TransitionTime });
+            if (move.SetsPosition) AddRule(new PropKey(PropKind.Move, target.transform, index: (int)MoveChannel.Position), act, move, order, target);
+            if (move.SetsRotation) AddRule(new PropKey(PropKind.Move, target.transform, index: (int)MoveChannel.Rotation), act, move, order, target);
+            if (move.SetsScale) AddRule(new PropKey(PropKind.Move, target.transform, index: (int)MoveChannel.Scale), act, move, order, target);
         }
 
         private void LocateMaterialSetter(ModularAvatarMaterialSetter setter, int order)
@@ -474,6 +491,62 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 state[go] = 1;
                 if (deps.TryGetValue(go, out var next)) foreach (var n in next) Visit(n);
                 state[go] = 2;
+            }
+        }
+
+        // ---------- moves ----------
+
+        /// The state when the avatar loads, before anything changes in the menu.
+        private bool IsInitiallyActive(Rule rule, int depth = 0)
+        {
+            var active = (rule.Conds.Menu == null || rule.Conds.Menu.InRange(rule.Conds.Menu.Param.DefaultValue)) && rule.Conds.Objects.All(IsObjectActive);
+            return active ^ rule.Inverted;
+
+            bool IsObjectActive(GameObject go)
+            {
+                if (!DynamicObjects.Contains(go) || depth > 20) return StateOf(go);
+                if (!Plans.TryGetValue(new PropKey(PropKind.ObjectActive, go), out var plan)) return go.activeSelf;
+                var last = plan.Dynamic.FindLast(r => IsInitiallyActive(r, depth + 1));
+                return last?.Act.Active ?? plan.Base?.Active ?? go.activeSelf;
+            }
+        }
+
+        private void BuildMoves()
+        {
+            foreach (var key in KeyOrder)
+            {
+                if (key.Kind != PropKind.Move) continue;
+                var plan = Plans[key];
+                var acts = plan.Dynamic.Select(r => r.Act.Move!).ToList();
+                if (plan.Base != null) acts.Add(plan.Base.Move!);
+                if (acts.Count == 0) continue;
+
+                var type = MAMoveConstraints.TypeOf((MoveChannel)key.Index);
+                if (((Transform)key.Target).TryGetComponent(type, out _))
+                {
+                    Report.Warn("reactive-move-constraint", $"\"{key.Target.name}\" already has a {type.Name}: a Reactive Move can't change its {((MoveChannel)key.Index).ToString().ToLowerInvariant()} as well.", key.Target);
+                    continue;
+                }
+
+                GameObject? prefab = null;
+                if (acts.Any(a => a.FixToWorld))
+                {
+                    prefab = MAWorldFixedConverter.FixedPrefab();
+                    if (prefab == null)
+                    {
+                        Report.Error("reactive-move-world", "Reactive Move: the prefab of Modular Avatar for the world origin was not found.", key.Target);
+                        continue;
+                    }
+
+                    if (plan.Base is { Move: { FixToWorld: true } } || plan.Dynamic.Any(r => r.Act.Move!.FixToWorld && IsInitiallyActive(r)))
+                    {
+                        Report.Warn("reactive-move-world-start", $"\"{key.Target.name}\" is already fixed to the world when the avatar loads: it will be placed relative to the origin of the world, not to the avatar.", key.Target);
+                    }
+                }
+
+                var move = new MAMoveConstraints((Transform)key.Target, (MoveChannel)key.Index, acts, () => MAWorldFixedConverter.WorldRoot(_root.transform, prefab!));
+                if (plan.Base != null) move.SetBase(plan.Base.Move!);
+                Moves[key] = move;
             }
         }
 
@@ -744,6 +817,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 control.subjects = subjectOrder.ToArray();
 
                 GeneratedControls.Add(control);
+                EmitGradualMoves(go, control, rules, active);
                 ControlOf[component] = control;
             }
         }
@@ -774,6 +848,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
             ModularAvatarMaterialSetter => "Material Setter",
             ModularAvatarMaterialSwap => "Material Swap",
             ModularAvatarMeshCutter => "Mesh Cutter",
+            ModularAvatarReactiveMove => "Reactive Move",
             _ => component.GetType().Name,
         };
 
@@ -813,6 +888,9 @@ namespace HVR.Basis.NDMF.ModularAvatar
                         opacities = (float[])opacities.Clone(),
                     });
                     break;
+                case PropKind.Move:
+                    if (Moves.TryGetValue(key, out var move)) move.AddInstant(act.Move!, SubjectOf(((Transform)key.Target).gameObject), SubjectOf, activations, opacities);
+                    break;
                 case PropKind.ShapeDelete:
                 case PropKind.MeshCut:
                     if (!_regionsOfKey.TryGetValue(key, out var regions)) break;
@@ -832,21 +910,70 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     break;
             }
 
-            HVRVixxySubject SubjectOf(GameObject target)
+            HVRVixxySubject SubjectOf(GameObject target) => SubjectFor(target, subjectsByTarget, subjectOrder);
+        }
+
+        private static HVRVixxySubject SubjectFor(GameObject target, Dictionary<GameObject, HVRVixxySubject> subjectsByTarget, List<HVRVixxySubject> subjectOrder)
+        {
+            if (subjectsByTarget.TryGetValue(target, out var subject)) return subject;
+            subject = new HVRVixxySubject
             {
-                if (subjectsByTarget.TryGetValue(target, out var subject)) return subject;
-                subject = new HVRVixxySubject
-                {
-                    selection = HVRVixxySelection.Normal,
-                    targets = new[] { target },
-                    childrenOf = Array.Empty<GameObject>(),
-                    exceptions = Array.Empty<GameObject>(),
-                    properties = new List<HVRVixxyPropertyBase>(),
-                };
-                subjectsByTarget[target] = subject;
-                subjectOrder.Add(subject);
-                return subject;
+                selection = HVRVixxySelection.Normal,
+                targets = new[] { target },
+                childrenOf = Array.Empty<GameObject>(),
+                exceptions = Array.Empty<GameObject>(),
+                properties = new List<HVRVixxyPropertyBase>(),
+            };
+            subjectsByTarget[target] = subject;
+            subjectOrder.Add(subject);
+            return subject;
+        }
+
+        /// The weights that change gradually are on a second control with a transition. It goes from 0 to 1 whatever the values of the menu are: the first
+        /// control toggles an empty object, and the second one follows the state of that object.
+        private void EmitGradualMoves(GameObject go, HVRVixxyControl control, List<Rule> rules, bool[] active)
+        {
+            var gradual = rules.Where(r => r.Act.Move is { IsGradual: true } && Moves.ContainsKey(r.Key)).ToList();
+            if (gradual.Count == 0) return;
+
+            var startsActive = IsInitiallyActive(gradual[0]);
+            var state = new GameObject("State");
+            state.transform.SetParent(go.transform, false);
+            state.SetActive(startsActive);
+            control.activations = control.activations.Append(new HVRVixxyActivation
+            {
+                component = state.transform,
+                threshold = ActivationThreshold.Strict,
+                choices = (bool[])active.Clone(),
+                opacities = active.Select(_ => 1f).ToArray(),
+            }).ToArray();
+
+            var transition = new GameObject("Transition");
+            transition.transform.SetParent(go.transform, false);
+            var second = transition.AddComponent<HVRVixxyControl>();
+            second.networked = false;
+            second.transition = HVRVixxyTransitionMode.Advanced;
+            second.filters = MAMoveConstraints.Transition(gradual[0].Act.Move!.TransitionTime);
+
+            // A transition starts from 0 when the avatar loads: 0 is the state at that time, so that nothing moves then.
+            var opacities = startsActive ? new[] { 1f, 0f } : new[] { 0f, 1f };
+            second.defaultValue = 0f;
+            second.choices = new[]
+            {
+                new HVRVixxyChoiceControl { title = startsActive ? "Active" : "Inactive", value = 0f },
+                new HVRVixxyChoiceControl { title = startsActive ? "Inactive" : "Active", value = 1f },
+            };
+            AddCondition(transition, state.transform, HVRComponentConditionCheck.AreAllEnabled, startsActive ? 0f : 1f, HVRComponentConditionEffect.OverrideValue, startsActive ? 1f : 0f);
+
+            var subjectsByTarget = new Dictionary<GameObject, HVRVixxySubject>();
+            var subjectOrder = new List<HVRVixxySubject>();
+            foreach (var rule in gradual)
+            {
+                Moves[rule.Key].AddSources(rule.Act.Move!, target => SubjectFor(target, subjectsByTarget, subjectOrder), opacities);
             }
+            second.activations = Array.Empty<HVRVixxyActivation>();
+            second.subjects = subjectOrder.ToArray();
+            GeneratedControls.Add(second);
         }
 
         // ---------- build-time state ----------

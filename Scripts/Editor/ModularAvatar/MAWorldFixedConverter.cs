@@ -22,7 +22,6 @@ namespace HVR.Basis.NDMF.ModularAvatar
 
         private readonly Transform _avatar;
         private readonly Dictionary<Transform, Transform> _standIns = new();
-        private Transform? _worldRoot;
 
         public MAWorldFixedConverter(GameObject avatarRoot)
         {
@@ -34,7 +33,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
             var components = _avatar.GetComponentsInChildren<ModularAvatarWorldFixedObject>(true);
             if (components.Length == 0) return;
 
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(FixedPrefabGuid));
+            var prefab = FixedPrefab();
             if (prefab == null)
             {
                 Report.Error("world-fixed", "World Fixed Object: the prefab of Modular Avatar for the world origin was not found.", components[0]);
@@ -64,7 +63,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     continue;
                 }
 
-                var parent = WorldRoot(prefab);
+                var parent = WorldRoot(_avatar, prefab);
                 foreach (var original in parentsOf[component]) parent = StandIn(original, parent, activationsOf[original]);
 
                 target.SetParent(parent, true);
@@ -110,17 +109,24 @@ namespace HVR.Basis.NDMF.ModularAvatar
             return standIn.transform;
         }
 
-        private Transform WorldRoot(GameObject prefab)
+        /// The prefab that never moves, or null if it is not there.
+        internal static GameObject? FixedPrefab() => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(FixedPrefabGuid));
+
+        /// Reactive Move can need it too, earlier in the build.
+        internal static Transform WorldRoot(Transform avatar, GameObject prefab)
         {
-            if (_worldRoot != null) return _worldRoot;
+            foreach (Transform child in avatar)
+            {
+                if (child.name == WorldRootName && child.TryGetComponent<BasisParentConstraint>(out _)) return child;
+            }
 
             var root = new GameObject(WorldRootName);
-            root.transform.SetParent(_avatar, false);
+            root.transform.SetParent(avatar, false);
             GameObjectUtility.EnsureUniqueNameForSibling(root);
 
             var constraint = root.AddComponent<BasisParentConstraint>();
             constraint.AddSource(new BasisConstraintSourceEntry(prefab.transform));
-            return _worldRoot = root.transform;
+            return root.transform;
         }
     }
 }
