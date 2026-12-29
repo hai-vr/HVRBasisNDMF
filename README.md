@@ -17,6 +17,7 @@ converted to Vixxy controls, mesh regions and Basis constraints when the avatar 
 - Menu Item: toggles, buttons (as toggles), sub-menus, and radial puppets (as sliders).
 - Parameters: names, internal parameters, default values, saved and synced settings of the menu items.
 - World Fixed Object. The object still turns off with the objects it was in. As with the constraint that Modular Avatar uses, it grows and shrinks with the avatar.
+- World Scale Object, which keeps a scale of 1 in the world.
 - Reactive Move, with its transition time and Fix To World.
 
 Not supported: two-axis and four-axis puppets are left out of the menu. The build shows a warning for these.

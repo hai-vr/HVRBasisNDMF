@@ -22,6 +22,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
         internal const string LastPassBeforeReactive = "nadena.dev.modular_avatar.core.editor.ScaleAdjusterPass";
         internal const string ReactivePass = "nadena.dev.modular-avatar/sequence#1/anonymous#3";
         internal const string WorldFixedPassName = "Convert Modular Avatar World Fixed Object";
+        internal const string WorldScalePassName = "Convert Modular Avatar World Scale Object";
         internal const string MoveToPass = "nadena.dev.modular_avatar.core.editor.MoveToPluginPass";
         internal const string ReplaceObjectPass = "nadena.dev.modular_avatar.core.editor.plugin.ReplaceObjectPluginPass";
         private const string ModularAvatarContext = "nadena.dev.modular_avatar.core.editor.ModularAvatarContext";
@@ -68,6 +69,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
             InPhase(BuildPhase.Transforming).WithCompatibleExtensions(new[] { ModularAvatarContext, typeof(AnimatorServicesContext).FullName! }, sequence => sequence
                 .WaitFor(MoveToName.Instance)
                 .Run(WorldFixedPassName, ConvertWorldFixed)
+                .Then.Run(WorldScalePassName, ConvertWorldScale)
                 .BeforePass(ReplaceObjectPass));
 
             InPhase(BuildPhase.PlatformFinish).Run("Check the mesh regions made from Modular Avatar components", CheckRegions)
@@ -86,6 +88,13 @@ namespace HVR.Basis.NDMF.ModularAvatar
         private static void ConvertWorldFixed(BuildContext context)
         {
             var converter = new MAWorldFixedConverter(context.AvatarRootObject);
+            converter.Convert();
+            foreach (var message in converter.Report.Messages) Report(message);
+        }
+
+        private static void ConvertWorldScale(BuildContext context)
+        {
+            var converter = new MAWorldScaleConverter(context.AvatarRootObject);
             converter.Convert();
             foreach (var message in converter.Report.Messages) Report(message);
         }

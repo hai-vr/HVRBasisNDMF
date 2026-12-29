@@ -528,6 +528,13 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     continue;
                 }
 
+                // It becomes a scale constraint later in the build.
+                if ((MoveChannel)key.Index == MoveChannel.Scale && ((Transform)key.Target).TryGetComponent<ModularAvatarWorldScaleObject>(out _))
+                {
+                    Report.Warn("reactive-move-world-scale", $"\"{key.Target.name}\" has a World Scale Object: a Reactive Move can't change its scale as well.", key.Target);
+                    continue;
+                }
+
                 GameObject? prefab = null;
                 if (acts.Any(a => a.FixToWorld))
                 {
