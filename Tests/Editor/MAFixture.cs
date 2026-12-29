@@ -97,7 +97,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
 
         /// A flat grid of quads (two triangles each) in the XY plane, centred on the origin, skinned to one bone, with blend shapes:
         /// "Left" moves the vertices with x < 0 by 0.1 in Z, "Size" moves every vertex by 0.05 in Z.
-        public SkinnedMeshRenderer GridRenderer(GameObject parent, string name, int cells = 8, bool lods = false, Material[] materials = null)
+        public SkinnedMeshRenderer GridRenderer(GameObject parent, string name, int cells = 8, bool lods = false, Material[] materials = null, bool weights = true)
         {
             var go = Child(parent, name);
             var mesh = new Mesh { name = name + " mesh", indexFormat = IndexFormat.UInt16 };
@@ -122,9 +122,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
                 var per = triangles.Count / 3 / submeshes * 3;
                 for (var s = 0; s < submeshes; s++) mesh.SetTriangles(triangles.GetRange(s * per, s == submeshes - 1 ? triangles.Count - s * per : per), s);
             }
-            var weights = new BoneWeight[vertices.Count];
-            for (var i = 0; i < weights.Length; i++) weights[i] = new BoneWeight { boneIndex0 = 0, weight0 = 1f };
-            mesh.boneWeights = weights;
+            if (weights) mesh.boneWeights = Enumerable.Repeat(new BoneWeight { boneIndex0 = 0, weight0 = 1f }, vertices.Count).ToArray();
             mesh.bindposes = new[] { Matrix4x4.identity };
             var left = new Vector3[vertices.Count];
             var size = new Vector3[vertices.Count];

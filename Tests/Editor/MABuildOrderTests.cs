@@ -59,12 +59,14 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
         }
 
         [Test]
-        public void WorldFixedObjectRunsRightAfterMoveTo_AsInModularAvatarForVRChat()
+        public void HeadAndWorldObjectsRunRightAfterMoveTo_AsInModularAvatarForVRChat()
         {
             var (passes, names, log) = Passes();
-            var convert = names.IndexOf(BasisMAReactivePlugin.WorldFixedPassName);
+            var convert = names.IndexOf(BasisMAReactivePlugin.VisibleHeadPassName);
             Assert.GreaterOrEqual(convert, 1, log);
             Assert.AreEqual(BasisMAReactivePlugin.MoveToPass, passes[convert - 1], log);
+            Assert.AreEqual(BasisMAReactivePlugin.WorldFixedPassName, names[convert + 1], log);
+            Assert.AreEqual(BasisMAReactivePlugin.WorldScalePassName, names[convert + 2], log);
             Assert.Greater(passes.IndexOf(BasisMAReactivePlugin.ReplaceObjectPass), convert, log);
         }
 

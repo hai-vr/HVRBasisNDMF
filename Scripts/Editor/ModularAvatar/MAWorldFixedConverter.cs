@@ -40,17 +40,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 return;
             }
 
-            var activationsOf = new Dictionary<Transform, List<HVRVixxyControl>>();
-            foreach (var control in _avatar.GetComponentsInChildren<HVRVixxyControl>(true))
-            {
-                if (control.activations == null) continue;
-                foreach (var activation in control.activations)
-                {
-                    if (activation == null || activation.component is not Transform target) continue;
-                    if (!activationsOf.TryGetValue(target, out var controls)) activationsOf[target] = controls = new List<HVRVixxyControl>();
-                    if (!controls.Contains(control)) controls.Add(control);
-                }
-            }
+            var activationsOf = MAStandIns.ActivationsOf(_avatar);
 
             // The parents are looked up before anything moves: an object can be inside another one that is also fixed to the world.
             var parentsOf = components.ToDictionary(c => c, c => ToggledParents(c.transform, activationsOf));
@@ -64,7 +54,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 }
 
                 var parent = WorldRoot(_avatar, prefab);
-                foreach (var original in parentsOf[component]) parent = StandIn(original, parent, activationsOf[original]);
+                foreach (var original in parentsOf[component]) parent = StandIn(original, parent, activationsOf);
 
                 target.SetParent(parent, true);
                 GameObjectUtility.EnsureUniqueNameForSibling(target.gameObject);
@@ -84,28 +74,15 @@ namespace HVR.Basis.NDMF.ModularAvatar
         }
 
         /// The object is no longer below this parent, but it must still turn off with it: an empty object takes its place, toggled by the same controls.
-        private Transform StandIn(Transform original, Transform parent, List<HVRVixxyControl> controls)
+        private Transform StandIn(Transform original, Transform parent, Dictionary<Transform, List<HVRVixxyControl>> activationsOf)
         {
             if (_standIns.TryGetValue(original, out var existing)) return existing;
 
             var standIn = new GameObject(original.name);
             standIn.transform.SetParent(parent, false);
-            standIn.SetActive(original.gameObject.activeSelf);
             GameObjectUtility.EnsureUniqueNameForSibling(standIn);
             _standIns.Add(original, standIn.transform);
-
-            foreach (var control in controls)
-            {
-                control.activations = control.activations.SelectMany(activation => activation?.component != original
-                    ? new[] { activation }
-                    : new[] { activation, new HVRVixxyActivation
-                    {
-                        component = standIn.transform,
-                        threshold = activation.threshold,
-                        choices = (bool[]?)activation.choices?.Clone(),
-                        opacities = (float[]?)activation.opacities?.Clone(),
-                    } }).ToArray();
-            }
+            MAStandIns.CopyActiveState(original, standIn.transform, activationsOf);
             return standIn.transform;
         }
 

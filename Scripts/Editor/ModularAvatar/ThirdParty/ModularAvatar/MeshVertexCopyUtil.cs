@@ -22,7 +22,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.MAPort
                 var stride = src.GetVertexBufferStride(stream);
                 if (stride == 0) continue;
 
-                var srcBuf = src.GetVertexBuffer(stream);
+                using var srcBuf = src.GetVertexBuffer(stream); // HVR: added "using", the buffer was never released
                 var origData = new byte[stride * src.vertexCount];
                 srcBuf.GetData(origData);
 

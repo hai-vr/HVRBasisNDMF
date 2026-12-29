@@ -744,7 +744,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
             var component = renderer.gameObject.AddComponent<BasisMeshRegionSelector>();
             component.data = regionData;
             component.regionVisible = regions.Select(r => r.BaseVisible).ToArray();
-            RegionChecks.Add(new MARegionCheck(renderer, component, regionData));
+            RegionChecks.Add(new MARegionCheck(renderer, component));
         }
 
         private static long IndexCountOf(Mesh mesh)

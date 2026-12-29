@@ -18,9 +18,17 @@ converted to Vixxy controls, mesh regions and Basis constraints when the avatar 
 - Parameters: names, internal parameters, default values, saved and synced settings of the menu items.
 - World Fixed Object. The object still turns off with the objects it was in. As with the constraint that Modular Avatar uses, it grows and shrinks with the avatar.
 - World Scale Object, which keeps a scale of 1 in the world.
+- Visible Head Accessory. Skinned meshes that are attached to both the accessory and the rest of the head are split where they meet.
 - Reactive Move, with its transition time and Fix To World.
 
 Not supported: two-axis and four-axis puppets are left out of the menu. The build shows a warning for these.
+
+A Visible Head Accessory does nothing, and the build shows a warning, when:
+
+- It is not below the head.
+- It is moved by a jiggle rig. Put it on the first bone of the jiggle rig instead.
+- It is below an object that moves by itself, such as one with a Basis constraint.
+- It contains a humanoid bone, such as an eye.
 
 Limits of Reactive Move:
 

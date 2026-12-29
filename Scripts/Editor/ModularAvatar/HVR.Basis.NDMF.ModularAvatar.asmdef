@@ -9,6 +9,7 @@
         "HVR.Basis.Comms.Editor",
         "BasisSDK",
         "BasisDebug",
+        "com.gator-dragon-games.jigglephysics",
         "Unity.Burst",
         "Unity.Mathematics"
     ],

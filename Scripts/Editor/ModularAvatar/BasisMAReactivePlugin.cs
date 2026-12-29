@@ -21,6 +21,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
         // The passes of Modular Avatar are internal, and they can only be referred to by name.
         internal const string LastPassBeforeReactive = "nadena.dev.modular_avatar.core.editor.ScaleAdjusterPass";
         internal const string ReactivePass = "nadena.dev.modular-avatar/sequence#1/anonymous#3";
+        internal const string VisibleHeadPassName = "Convert Modular Avatar Visible Head Accessory";
         internal const string WorldFixedPassName = "Convert Modular Avatar World Fixed Object";
         internal const string WorldScalePassName = "Convert Modular Avatar World Scale Object";
         internal const string MoveToPass = "nadena.dev.modular_avatar.core.editor.MoveToPluginPass";
@@ -68,7 +69,8 @@ namespace HVR.Basis.NDMF.ModularAvatar
             // Where Modular Avatar does it for VRChat: after the objects that follow bones were moved to them.
             InPhase(BuildPhase.Transforming).WithCompatibleExtensions(new[] { ModularAvatarContext, typeof(AnimatorServicesContext).FullName! }, sequence => sequence
                 .WaitFor(MoveToName.Instance)
-                .Run(WorldFixedPassName, ConvertWorldFixed)
+                .Run(VisibleHeadPassName, ConvertVisibleHead)
+                .Then.Run(WorldFixedPassName, ConvertWorldFixed)
                 .Then.Run(WorldScalePassName, ConvertWorldScale)
                 .BeforePass(ReplaceObjectPass));
 
@@ -83,6 +85,13 @@ namespace HVR.Basis.NDMF.ModularAvatar
             foreach (var message in converter.Report.Messages) Report(message);
             context.GetState<RegionChecks>().List.AddRange(converter.RegionChecks);
             context.GetState<Moves>().List.AddRange(converter.Moves.Values);
+        }
+
+        private static void ConvertVisibleHead(BuildContext context)
+        {
+            var converter = MAVisibleHeadConverter.ForAvatar(context.AvatarRootObject, asset => context.AssetSaver.SaveAsset(asset));
+            converter.Convert();
+            foreach (var message in converter.Report.Messages) Report(message);
         }
 
         private static void ConvertWorldFixed(BuildContext context)
