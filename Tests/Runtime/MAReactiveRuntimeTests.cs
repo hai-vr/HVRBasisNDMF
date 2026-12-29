@@ -130,7 +130,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
 
         /// Converts the avatar (as the NDMF plugin does), then activates it. activeDuringConversion: as in Test in Editor, where NDMF runs
         /// in play mode on an active avatar, so a component added by the converter runs Awake before its fields are set.
-        private void ConvertAndStart(bool activeDuringConversion = false)
+        private void ConvertAndStart(bool activeDuringConversion = false, bool worldFixed = false)
         {
             if (activeDuringConversion) _avatar.SetActive(true);
             var assembly = AppDomain.CurrentDomain.GetAssemblies().First(a => a.GetName().Name == "HVR.Basis.NDMF.ModularAvatar");
@@ -138,6 +138,7 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
             var converter = System.Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
                 new object[] { _avatar, null }, null);
             type.GetMethod("Convert").Invoke(converter, null);
+            if (worldFixed) ConvertWorldFixed();
 
             // No network in tests.
             var networking = _avatar.transform.Find("HVR.Networking");

@@ -11,11 +11,12 @@ basispm add-git BasisVR/HVRBasisNDMF
 ## Modular Avatar
 
 With [Modular Avatar](https://modular-avatar.nadena.dev/) 1.19.0 or a later 1.x version, and HVR Basis Comms 1.0.0 or later, these components work on Basis avatars. They are
-converted to Vixxy controls and mesh regions when the avatar is built, with no animators:
+converted to Vixxy controls, mesh regions and Basis constraints when the avatar is built, with no animators:
 
 - Object Toggle, Shape Changer, Material Setter, Material Swap, Mesh Cutter, and Blendshape Sync for the shapes that a Shape Changer sets.
 - Menu Item: toggles, buttons (as toggles), sub-menus, and radial puppets (as sliders).
 - Parameters: names, internal parameters, default values, saved and synced settings of the menu items.
+- World Fixed Object. The object still turns off with the objects it was in. As with the constraint that Modular Avatar uses, it grows and shrinks with the avatar.
 
 Not supported: Reactive Move only gets its initial state, and two-axis and four-axis puppets are left out of the menu. The build shows a warning for these.
 

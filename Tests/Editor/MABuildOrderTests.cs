@@ -20,9 +20,8 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
         [SetUp] public void SetUp() => _f = new MAFixture();
         [TearDown] public void TearDown() => _f.TearDown();
 
-        /// The passes are referred to by name, as they are internal to Modular Avatar: this fails if an update of Modular Avatar renames them.
-        [Test]
-        public void ConversionRunsRightBeforeTheReactivePassOfModularAvatar()
+        /// All the passes of a Basis build, in order.
+        private static (List<string> passes, List<string> names, string log) Passes()
         {
             const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             var type = typeof(AvatarProcessor).Assembly.GetType("nadena.dev.ndmf.PluginResolver", true);
@@ -41,7 +40,14 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
                 }
             }
 
-            var log = string.Join("\n", passes.Zip(names, (a, b) => $"{a} [{b}]"));
+            return (passes, names, string.Join("\n", passes.Zip(names, (a, b) => $"{a} [{b}]")));
+        }
+
+        /// The passes are referred to by name, as they are internal to Modular Avatar: this fails if an update of Modular Avatar renames them.
+        [Test]
+        public void ConversionRunsRightBeforeTheReactivePassOfModularAvatar()
+        {
+            var (passes, names, log) = Passes();
             var convert = names.IndexOf(BasisMAReactivePlugin.ConvertPassName);
             var reactive = passes.IndexOf(BasisMAReactivePlugin.ReactivePass);
             Assert.GreaterOrEqual(convert, 0, log);
@@ -50,6 +56,16 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
             Assert.AreEqual(BasisMAReactivePlugin.LastPassBeforeReactive, passes[convert - 1], log);
             Assert.Less(convert, reactive, log);
             Assert.Less(reactive, passes.IndexOf("nadena.dev.modular_avatar.core.editor.plugin.MergeArmaturePluginPass"), log);
+        }
+
+        [Test]
+        public void WorldFixedObjectRunsRightAfterMoveTo_AsInModularAvatarForVRChat()
+        {
+            var (passes, names, log) = Passes();
+            var convert = names.IndexOf(BasisMAReactivePlugin.WorldFixedPassName);
+            Assert.GreaterOrEqual(convert, 1, log);
+            Assert.AreEqual(BasisMAReactivePlugin.MoveToPass, passes[convert - 1], log);
+            Assert.Greater(passes.IndexOf(BasisMAReactivePlugin.ReplaceObjectPass), convert, log);
         }
 
         [Test]

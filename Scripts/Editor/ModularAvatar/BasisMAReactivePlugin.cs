@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using HVR.Basis.NDMF.ModularAvatar;
 using nadena.dev.ndmf;
+using nadena.dev.ndmf.animator;
 using nadena.dev.ndmf.localization;
 
 [assembly: ExportsPlugin(typeof(BasisMAReactivePlugin))]
@@ -20,6 +21,9 @@ namespace HVR.Basis.NDMF.ModularAvatar
         // The passes of Modular Avatar are internal, and they can only be referred to by name.
         internal const string LastPassBeforeReactive = "nadena.dev.modular_avatar.core.editor.ScaleAdjusterPass";
         internal const string ReactivePass = "nadena.dev.modular-avatar/sequence#1/anonymous#3";
+        internal const string WorldFixedPassName = "Convert Modular Avatar World Fixed Object";
+        internal const string MoveToPass = "nadena.dev.modular_avatar.core.editor.MoveToPluginPass";
+        internal const string ReplaceObjectPass = "nadena.dev.modular_avatar.core.editor.plugin.ReplaceObjectPluginPass";
         private const string ModularAvatarContext = "nadena.dev.modular_avatar.core.editor.ModularAvatarContext";
 
         public override string QualifiedName => "dev.hai-vr.basis.ndmf.modular-avatar-reactive";
@@ -42,12 +46,24 @@ namespace HVR.Basis.NDMF.ModularAvatar
             protected override void Execute(BuildContext context) => throw new NotSupportedException();
         }
 
+        private sealed class MoveToName : Pass<MoveToName>
+        {
+            public override string QualifiedName => MoveToPass;
+            protected override void Execute(BuildContext context) => throw new NotSupportedException();
+        }
+
         protected override void Configure()
         {
             InPhase(BuildPhase.Transforming).WithCompatibleExtension(ModularAvatarContext, sequence => sequence
                 .WaitFor(ScaleAdjusterName.Instance)
                 .Run(ConvertPassName, Convert)
                 .BeforePass(ReactivePass));
+
+            // Where Modular Avatar does it for VRChat: after the objects that follow bones were moved to them.
+            InPhase(BuildPhase.Transforming).WithCompatibleExtensions(new[] { ModularAvatarContext, typeof(AnimatorServicesContext).FullName! }, sequence => sequence
+                .WaitFor(MoveToName.Instance)
+                .Run(WorldFixedPassName, ConvertWorldFixed)
+                .BeforePass(ReplaceObjectPass));
 
             InPhase(BuildPhase.PlatformFinish).Run("Check the mesh regions made from Modular Avatar components", CheckRegions);
         }
@@ -58,6 +74,13 @@ namespace HVR.Basis.NDMF.ModularAvatar
             converter.Convert();
             foreach (var message in converter.Report.Messages) Report(message);
             context.GetState<RegionChecks>().List.AddRange(converter.RegionChecks);
+        }
+
+        private static void ConvertWorldFixed(BuildContext context)
+        {
+            var converter = new MAWorldFixedConverter(context.AvatarRootObject);
+            converter.Convert();
+            foreach (var message in converter.Report.Messages) Report(message);
         }
 
         private static void CheckRegions(BuildContext context)
