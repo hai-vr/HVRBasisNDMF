@@ -417,6 +417,17 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
             MAFixture.ObjectToggle(menu, hair, true);
             var position = clip.transform.position;
 
+            // The object of a Bone Proxy starts outside of the head, and the accessory is a child of it.
+            var hat = MAFixture.Child(avatar, "Hat");
+            hat.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+            var proxy = hat.AddComponent<ModularAvatarBoneProxy>();
+            proxy.target = bones["Head"];
+            proxy.attachmentMode = BoneProxyAttachmentMode.AsChildKeepWorldPose;
+            var feather = Accessory(hat, "Feather");
+            feather.transform.localPosition = Vector3.up * 0.1f;
+            feather.AddComponent<BoxCollider>();
+            var featherMatrix = feather.transform.localToWorldMatrix;
+
             AvatarProcessor.ProcessAvatar(avatar, BasisFrameworkPlatform.Instance);
 
             var head = avatar.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
@@ -427,6 +438,11 @@ namespace HVR.Basis.NDMF.ModularAvatar.Tests
             Assert.IsFalse(clip.transform.parent.gameObject.activeSelf, "off, as the hair is");
             Assert.AreEqual(1, avatar.GetComponentsInChildren<HVRVixxyControl>(true).Count(c => c.activations.Any(a => a.component == clip.transform.parent)), "and toggled with it");
             Assert.AreSame(avatar.transform.Find(MAWorldFixedConverter.WorldRootName), fixedSign.transform.parent);
+
+            Assert.IsFalse(feather.transform.IsChildOf(head));
+            Assert.AreSame(head.parent, feather.transform.parent.parent.parent, "below a copy of the hat, in a copy of the head");
+            head.localScale = Vector3.zero;
+            AssertSame(featherMatrix, feather.transform.localToWorldMatrix, "the feather in first person");
         }
     }
 }
