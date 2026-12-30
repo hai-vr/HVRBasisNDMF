@@ -215,6 +215,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
         internal static int EmitMenu(GameObject avatarRoot, Dictionary<string, MenuParam> parameters, MAParameterScopes scopes, MAReactiveConverter.Reporter report)
         {
             var created = 0;
+            var folders = new MASubMenus(avatarRoot);
 
             // Toggles, buttons and radio groups: one control per parameter, on the first menu item of that parameter.
             foreach (var param in parameters.Values)
@@ -236,6 +237,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 menuItem.icon = host.PortableControl.Icon;
                 menuItem.presentation = HVRVixxyControlPresentation.Default;
                 menuItem.remember = param.Saved ? HVRVixxyRememberScope.RememberInThisAvatar : HVRVixxyRememberScope.DoNotRemember;
+                folders.Add(menuItem);
                 created++;
             }
 
@@ -248,15 +250,16 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     {
                         // Vixxy convention: a menu item with no control is a sub-menu; its items are its children.
                         // Also for the "Menu Asset" source: a VRChat menu asset has no equivalent on Basis, but the sub-menu stays.
-                        if (mami.MenuSource == SubmenuSource.Children && mami.menuSource_otherObjectChildren != null && mami.menuSource_otherObjectChildren != mami.gameObject)
+                        if (mami.TryGetComponent<HVRVixxyMenuItem>(out var existing))
                         {
-                            report.Warn("submenu-other-object", $"The sub-menu \"{TitleOf(mami)}\" takes its items from another object; on Basis, a sub-menu holds its own children only.", mami);
+                            folders.Add(existing, mami);
+                            break;
                         }
-                        if (mami.TryGetComponent<HVRVixxyMenuItem>(out _)) break;
                         var folder = mami.gameObject.AddComponent<HVRVixxyMenuItem>();
                         folder.titleSelection = HVRVixxyTitleSelection.UseCustomTitle;
                         folder.title = TitleOf(mami);
                         folder.icon = portable.Icon;
+                        folders.Add(folder, mami);
                         created++;
                         break;
                     }
@@ -283,6 +286,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                         menuItem.icon = portable.Icon;
                         menuItem.presentation = HVRVixxyControlPresentation.Slider;
                         menuItem.remember = (declared != null ? declared.Saved : mami.isSaved) ? HVRVixxyRememberScope.RememberInThisAvatar : HVRVixxyRememberScope.DoNotRemember;
+                        folders.Add(menuItem);
                         created++;
                         break;
                     }
@@ -293,6 +297,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
                 }
             }
 
+            folders.TakeItemsFromOtherObjects(report);
             return created;
         }
 
