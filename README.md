@@ -18,7 +18,7 @@ The build shows a warning for the limits marked with (!).
 | Component | What works, and limits |
 | --- | --- |
 | Object Toggle,<br>Shape Changer,<br>Material Setter,<br>Material Swap,<br>Mesh Cutter<br>(with its Vertex Filters) | Supported. |
-| Blendshape Sync | For the shapes that a Shape Changer or a Vixxy control changes, with the remap curve. Not for animations and face tracking. |
+| Blendshape Sync | Does not include animations, face tracking, or Cilbox. |
 | Menu Item | Toggles, buttons (as toggles), sub-menus, and radial puppets (as sliders). Items appear in the menu where they are in the hierarchy.<br>(!) Two-axis and four-axis puppets are left out of the menu.<br>(!) A sub-menu that takes its items from another object only shows its own children. |
 | Parameters | Names, internal parameters, default values, saved and synced settings of the menu items. |
 | World Fixed Object | The object still turns off with the objects it was in. As with the constraint that Modular Avatar uses, it grows and shrinks with the avatar.<br>(!) Does nothing on the root of the avatar. |
