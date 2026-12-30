@@ -17,11 +17,10 @@ The build shows a warning for the limits marked with (!).
 
 | Component | What works, and limits |
 | --- | --- |
-| Object Toggle,<br>Shape Changer,<br>Material Setter,<br>Material Swap,<br>Mesh Cutter<br>(with its Vertex Filters),<br>World Fixed Object,<br>World Scale Object | Supported. |
+| Object Toggle,<br>Shape Changer,<br>Material Setter,<br>Material Swap,<br>Mesh Cutter<br>(with its Vertex Filters),<br>World Fixed Object,<br>World Scale Object,<br>Visible Head Accessory | Supported. |
 | Blendshape Sync | Does not include animations, face tracking, or Cilbox. |
 | Menu Item | Toggles, buttons (as toggles), sub-menus, and radial puppets (as sliders). Items appear in the menu where they are in the hierarchy.<br>(!) Two-axis and four-axis puppets are left out of the menu.<br>(!) A sub-menu that takes its items from another object only shows its own children. |
 | Parameters | Names, internal parameters, default values, saved and synced settings of the menu items. |
-| Visible Head Accessory | (!) A mesh that goes from the accessory to a bone that moves by itself is not shown correctly in first person. |
 | Reactive Move | With its transition time and Fix To World.<br>(!) Can't move the root of the avatar.<br>(!) An object that is already fixed to the world when the avatar loads is placed relative to the origin of the world.<br>(!) An object that already has a Basis constraint of the same type (position, rotation or scale) keeps it, and is not moved in that way.<br>(!) Can't change the scale of an object that has a World Scale Object.<br>When a move with a transition becomes active again within its transition time after it ended, the object starts part of the way to the target, not from its original place.<br>When a transition to one target is interrupted by a transition to another one, the path between them can differ a little from Modular Avatar. |
 | Merge Armature,<br>Bone Proxy,<br>Move To,<br>Replace Object,<br>Scale Adjuster,<br>Floor Adjuster,<br>Mesh Settings,<br>Remove Vertex Color,<br>Platform Filter,<br>Move Independently,<br>Outfit Root | Handled by Modular Avatar itself. |
 | Convert Constraints,<br>PhysBone Blocker,<br>Global Collider,<br>Rename VRC Collision Tags,<br>MMD Layer Control,<br>Sync Parameter Sequence,<br>VRC Settings | Do nothing on Basis. |
