@@ -406,6 +406,8 @@ namespace HVR.Basis.NDMF.ModularAvatar.PlayTests
             {
                 var sync = renderers[1].gameObject.AddComponent<ModularAvatarBlendshapeSync>();
                 sync.Bindings.Add(new BlendshapeBinding { ReferenceMesh = Ref(renderers[0].gameObject), Blendshape = "Size", LocalBlendshape = Chance(50) ? "Left" : "" });
+                // Modular Avatar keeps the weights the same while the avatar is edited.
+                renderers[1].SetBlendShapeWeight(sync.Bindings[0].LocalBlendshape == "Left" ? 0 : 1, renderers[0].GetBlendShapeWeight(1));
                 description += "blendshape sync\n";
             }
 

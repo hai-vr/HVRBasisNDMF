@@ -18,7 +18,7 @@ using Object = UnityEngine.Object;
 namespace HVR.Basis.NDMF.ModularAvatar
 {
     /// Converts the Modular Avatar reactive components of an avatar (Object Toggle, Shape Changer, Material Setter, Material Swap,
-    /// Mesh Cutter, and Blendshape Sync as it applies to Shape Changers) and its menu items, into:
+    /// Mesh Cutter, and Blendshape Sync, see <see cref="MABlendshapeSync"/>) and its menu items, into:
     /// - build-time changes, for what never changes at runtime (including the removal of mesh parts that are always cut),
     /// - Vixxy controls, for what can change at runtime (no animators, no frame delay),
     /// - Basis Mesh Regions, for mesh parts that can be hidden at runtime.
@@ -74,7 +74,7 @@ namespace HVR.Basis.NDMF.ModularAvatar
         private Dictionary<ModularAvatarMenuItem, MenuParam> _paramOfItem = new();
         private readonly Dictionary<(Component, GameObject?), CondSet> _condCache = new();
         private readonly Dictionary<GameObject, bool> _resolvedActive = new();
-        private readonly Dictionary<(SkinnedMeshRenderer, string), HashSet<(SkinnedMeshRenderer, string)>> _blendshapeSyncMappings = new();
+        private MABlendshapeSync _sync = null!;
         private GameObject? _container;
 
         /// Name of the GameObject that holds everything the conversion generates.
@@ -113,12 +113,16 @@ namespace HVR.Basis.NDMF.ModularAvatar
         {
             var components = _root.GetComponentsInChildren<ReactiveComponent>(true);
 
+            // Before there are generated controls: the Shape Changers below have their own way to the synced shapes.
+            _sync = new MABlendshapeSync(_root);
+            _sync.ApplyStatic();
+            _sync.AddToControls(_root.GetComponentsInChildren<HVRVixxyControl>(true), _root.transform);
+
             var scopes = new MAParameterScopes(_root);
             Parameters = MAMenuConverter.AssignParameters(_root, scopes, out _paramOfItem);
             var hasMenuItems = _root.GetComponentInChildren<ModularAvatarMenuItem>(true) != null;
             if (components.Length == 0 && !hasMenuItems) return;
 
-            LocateBlendshapeSyncs();
             var allRenderers = _root.GetComponentsInChildren<Renderer>(true);
             for (var order = 0; order < components.Length; order++)
             {
@@ -155,48 +159,6 @@ namespace HVR.Basis.NDMF.ModularAvatar
         }
 
         // ---------- locating the rules (Modular Avatar ReactiveObjectAnalyzer.LocateReactions) ----------
-
-        private void LocateBlendshapeSyncs()
-        {
-            foreach (var bss in _root.GetComponentsInChildren<ModularAvatarBlendshapeSync>(true))
-            {
-                if (!bss.TryGetComponent<SkinnedMeshRenderer>(out var localMesh) || localMesh.sharedMesh == null) continue;
-                foreach (var entry in bss.Bindings)
-                {
-                    if (entry.ReferenceMesh == null) continue;
-                    var src = entry.ReferenceMesh.Get(bss);
-                    if (src == null) continue;
-                    if (!src.TryGetComponent<SkinnedMeshRenderer>(out var srcMesh) || srcMesh.sharedMesh == null) continue;
-                    var localBlendshape = string.IsNullOrWhiteSpace(entry.LocalBlendshape) ? entry.Blendshape : entry.LocalBlendshape;
-                    var srcBinding = (srcMesh, entry.Blendshape);
-                    if (!_blendshapeSyncMappings.TryGetValue(srcBinding, out var dstSet))
-                    {
-                        dstSet = new HashSet<(SkinnedMeshRenderer, string)>();
-                        _blendshapeSyncMappings[srcBinding] = dstSet;
-                    }
-                    dstSet.Add((localMesh, localBlendshape));
-                }
-            }
-
-            // Recursive syncs: the full set of affected blend shapes.
-            foreach (var (src, dsts) in _blendshapeSyncMappings.ToList())
-            {
-                var visited = new HashSet<(SkinnedMeshRenderer, string)>();
-                foreach (var item in Visit(src, visited).ToList()) dsts.Add(item);
-            }
-
-            IEnumerable<(SkinnedMeshRenderer, string)> Visit((SkinnedMeshRenderer, string) key, HashSet<(SkinnedMeshRenderer, string)> visited)
-            {
-                if (!visited.Add(key)) yield break;
-                if (_blendshapeSyncMappings.TryGetValue(key, out var children))
-                {
-                    foreach (var child in children.ToList())
-                    foreach (var item in Visit(child, visited))
-                        yield return item;
-                }
-                yield return key;
-            }
-        }
 
         private CondSet ConditionsOf(Component controlling, GameObject? affected)
         {
@@ -262,14 +224,9 @@ namespace HVR.Basis.NDMF.ModularAvatar
                     AddRule(deleteKey, Act.HideSection(null), changer, order);
 
                     // Set values go through Blendshape Syncs (deletes do not).
-                    if (_blendshapeSyncMappings.TryGetValue((renderer, shape.ShapeName), out var bindings))
+                    foreach (var synced in _sync.TargetsOf(renderer, shape.ShapeName))
                     {
-                        foreach (var (bindingRenderer, bindingShape) in bindings)
-                        {
-                            if (bindingRenderer == null || bindingRenderer.sharedMesh == null) continue;
-                            if (bindingRenderer.sharedMesh.GetBlendShapeIndex(bindingShape) < 0) continue;
-                            AddRule(new PropKey(PropKind.BlendShape, bindingRenderer, bindingShape), Act.SetValue(value), changer, order);
-                        }
+                        AddRule(new PropKey(PropKind.BlendShape, synced.Renderer, synced.Shape), Act.SetValue(synced.Remap(value)), changer, order);
                     }
                 }
                 else
